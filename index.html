@@ -46,7 +46,18 @@
     font-size: 1rem;
   }
   .month-nav button:hover { background: rgba(255,255,255,0.35); }
-  .month-nav span { min-width: 7em; text-align: center; font-weight: 600; }
+  .month-nav select {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 26px 6px 10px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .month-nav select#yearSel { min-width: 7.2em; }
+  .month-nav select option { color: #1f2933; background: #fff; }
   main {
     max-width: 720px;
     margin: 0 auto;
@@ -148,7 +159,8 @@
   <h1>お小遣い収支</h1>
   <div class="month-nav">
     <button id="prevMonth" aria-label="前の月">‹</button>
-    <span id="monthLabel"></span>
+    <select id="yearSel" aria-label="年"></select>
+    <select id="monthSel" aria-label="月"></select>
     <button id="nextMonth" aria-label="次の月">›</button>
   </div>
 </header>
@@ -266,7 +278,7 @@
 
   function render() {
     const ym = ymOf(current);
-    $("monthLabel").textContent = `${current.getFullYear()}年${current.getMonth() + 1}月`;
+    renderPicker();
 
     const list = monthEntries();
     const income = list.filter((e) => e.type === "income").reduce((s, e) => s + e.amount, 0);
@@ -310,6 +322,30 @@
           </li>`).join("")
       : `<li class="empty" style="display:block">この月の記録はありません</li>`;
   }
+
+  /** 年・月のセレクトを作り直す（2020年から、データの最後の年の2年後まで選べる） */
+  function renderPicker() {
+    const years = [current.getFullYear(), new Date().getFullYear()];
+    state.entries.forEach((e) => years.push(Number(e.date.slice(0, 4))));
+    Object.keys(state.budgets).forEach((ym) => years.push(Number(ym.slice(0, 4))));
+    const minY = Math.min(2020, ...years);
+    const maxY = Math.max(...years) + 2;
+    let yHtml = "";
+    for (let y = minY; y <= maxY; y++) yHtml += `<option value="${y}">${y}年</option>`;
+    $("yearSel").innerHTML = yHtml;
+    $("yearSel").value = current.getFullYear();
+    $("monthSel").innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}月</option>`).join("");
+    $("monthSel").value = current.getMonth() + 1;
+  }
+
+  $("yearSel").addEventListener("change", () => {
+    current = new Date(Number($("yearSel").value), current.getMonth(), 1);
+    render();
+  });
+  $("monthSel").addEventListener("change", () => {
+    current = new Date(current.getFullYear(), Number($("monthSel").value) - 1, 1);
+    render();
+  });
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
