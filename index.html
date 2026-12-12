@@ -147,6 +147,7 @@
     padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--text);
   }
   .tools button:hover { background: var(--bg); }
+  .status { font-size: 0.85rem; color: var(--muted); margin: 10px 0 0; min-height: 1.2em; }
   @media (max-width: 480px) {
     .row { grid-template-columns: 1fr; }
     .summary .value { font-size: 1.05rem; }
@@ -224,6 +225,12 @@
       <button id="exportCsv">CSVで書き出し（今月）</button>
       <button id="exportXlsx">Excelで全データ書き出し</button>
     </div>
+    <div class="tools" style="margin-top:8px;">
+      <button id="pickSave">自動保存先のExcelを選ぶ</button>
+      <button id="importBtn">Excelから読み込む</button>
+      <input type="file" id="importFile" accept=".xlsx" hidden>
+    </div>
+    <p class="status" id="saveStatus"></p>
   </section>
 </main>
 
@@ -237,6 +244,8 @@
 
   /** データ構造: { entries: [{id,type,date,amount,category,memo}], budgets: {"2026-12": 5000} } */
   let state = load();
+  let saveHandle = null;                 // 自動保存先（Chrome / Edge のみ）
+  let saveChain = Promise.resolve();     // 書き込みを順番に行うための鎖
   let current = new Date();
   current.setDate(1);
 
@@ -259,6 +268,7 @@
   }
   function save() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    queueAutoSave();
   }
 
   function fillCategories() {
@@ -610,6 +620,234 @@
     a.download = `お小遣い_全データ_${new Date().toISOString().slice(0, 10)}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
+  });
+
+  // ===== 自動保存（Chrome / Edge）と Excel からの読み込み =====
+  function setStatus(msg) {
+    $("saveStatus").textContent = msg;
+  }
+
+  /** 変更のたびに、選んだExcelへ上書き保存する（書き込みは1つずつ順番に行う） */
+  function queueAutoSave() {
+    if (!saveHandle) return;
+    saveChain = saveChain.then(writeToSaveFile).catch(() => {});
+  }
+  async function writeToSaveFile() {
+    try {
+      const w = await saveHandle.createWritable();
+      await w.write(buildXlsxFiles());
+      await w.close();
+      setStatus(`自動保存しました（${new Date().toLocaleTimeString("ja-JP")}）`);
+    } catch (e) {
+      setStatus("自動保存に失敗しました: " + e.message);
+    }
+  }
+
+  // --- xlsx（ZIP）を読む ---
+  async function inflateRaw(u8) {
+    const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function unzip(bytes) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("Excel（xlsx）ファイルではありません");
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder();
+    const files = {};
+    for (let n = 0; n < count; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("ZIPの中身を読めません");
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true);
+      const xlen = dv.getUint16(p + 30, true);
+      const clen = dv.getUint16(p + 32, true);
+      const lho = dv.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nlen));
+      const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+      const raw = bytes.subarray(start, start + csize);
+      files[name] = method === 0 ? raw : await inflateRaw(raw);
+      p += 46 + nlen + xlen + clen;
+    }
+    return files;
+  }
+  const xmlDoc = (files, name) =>
+    files[name] ? new DOMParser().parseFromString(new TextDecoder().decode(files[name]), "application/xml") : null;
+  const childText = (el, tag) => {
+    const n = el.getElementsByTagName(tag)[0];
+    return n ? n.textContent : null;
+  };
+  /** シート名から、ZIP内のシートファイルの場所を調べる */
+  function sheetPath(files, sheetName) {
+    const wb = xmlDoc(files, "xl/workbook.xml");
+    const rels = xmlDoc(files, "xl/_rels/workbook.xml.rels");
+    if (!wb || !rels) return null;
+    const sheet = [...wb.getElementsByTagName("sheet")].find((s) => s.getAttribute("name") === sheetName);
+    if (!sheet) return null;
+    const rid = sheet.getAttribute("r:id");
+    const rel = [...rels.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === rid);
+    if (!rel) return null;
+    let t = rel.getAttribute("Target").replace(/^\//, "");
+    if (!t.startsWith("xl/")) t = "xl/" + t;
+    return t;
+  }
+  /** シートを「行番号 → {列: 値}」で読む */
+  function readSheet(files, path) {
+    const doc = xmlDoc(files, path);
+    const ss = xmlDoc(files, "xl/sharedStrings.xml");
+    const shared = ss ? [...ss.getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent).join("")) : [];
+    const out = [];
+    for (const row of doc.getElementsByTagName("row")) {
+      const rn = Number(row.getAttribute("r"));
+      const obj = {};
+      for (const c of row.getElementsByTagName("c")) {
+        const col = (c.getAttribute("r") || "").replace(/\d+/g, "");
+        const t = c.getAttribute("t");
+        const raw = childText(c, "v");
+        let v;
+        if (t === "s") v = shared[Number(raw)];
+        else if (t === "inlineStr") v = [...c.getElementsByTagName("t")].map((x) => x.textContent).join("");
+        else if (t === "str" || t === "e") v = raw;
+        else if (t === "b") v = raw === "1";
+        else if (raw !== null && raw !== "") v = Number(raw);
+        if (v !== undefined) obj[col] = v;
+      }
+      out[rn] = obj;
+    }
+    return out;
+  }
+  /** Excelの日付（シリアル値）またはyyyy-mm-ddを、yyyy-mm-ddにする */
+  function toIsoDate(v) {
+    if (typeof v === "number") {
+      return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+    }
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return v.trim();
+    return null;
+  }
+  /** このアプリで作ったExcelから、明細と予算を取り出す */
+  async function parseXlsxData(bytes) {
+    const files = await unzip(bytes);
+    const p1 = sheetPath(files, "収支");
+    if (!p1) throw new Error("「収支」シートがありません。このアプリで作ったExcelを選んでください");
+    const rows1 = readSheet(files, p1);
+    const col1 = {};
+    if (rows1[1]) Object.entries(rows1[1]).forEach(([c, name]) => { col1[name] = c; });
+    const need = ["日付", "種別", "カテゴリ", "メモ", "収入（円）", "支出（円）"];
+    if (need.some((n) => !col1[n])) throw new Error("「収支」シートの列名が一致しません");
+
+    const entries = [];
+    rows1.forEach((r, rn) => {
+      if (rn < 2) return;
+      const date = toIsoDate(r[col1["日付"]]);
+      const t = r[col1["種別"]];
+      const type = t === "収入" ? "income" : t === "支出" ? "expense" : null;
+      if (!date || !type) return;   // 合計行などはスキップ
+      const amount = Math.round(Number(r[col1[type === "income" ? "収入（円）" : "支出（円）"]]) || 0);
+      if (amount <= 0) return;
+      entries.push({
+        type,
+        date,
+        amount,
+        category: String(r[col1["カテゴリ"]] || "その他"),
+        memo: String(r[col1["メモ"]] || ""),
+      });
+    });
+
+    const budgets = {};
+    const p2 = sheetPath(files, "月別集計");
+    if (p2) {
+      const rows2 = readSheet(files, p2);
+      const col2 = {};
+      if (rows2[1]) Object.entries(rows2[1]).forEach(([c, name]) => { col2[name] = c; });
+      if (col2["年月"] && col2["予算（円）"]) {
+        rows2.forEach((r, rn) => {
+          if (rn < 2) return;
+          const ym = r[col2["年月"]];
+          const bud = Math.round(Number(r[col2["予算（円）"]]) || 0);
+          if (typeof ym === "string" && /^\d{4}-\d{2}$/.test(ym) && bud > 0) budgets[ym] = bud;
+        });
+      }
+    }
+    return { entries, budgets };
+  }
+
+  /**
+   * 取り込んだデータを足す（消さない）。同じ内容の記録が既にあれば二重に入れない。
+   * 予算は、その月にまだ予算がない場合だけ入れる。
+   */
+  function mergeData(data) {
+    const keyOf = (e) => [e.date, e.type, e.category, e.amount, e.memo].join("|");
+    const have = new Map();
+    state.entries.forEach((e) => have.set(keyOf(e), (have.get(keyOf(e)) || 0) + 1));
+    const seen = new Map();
+    let nid = Math.max(Date.now(), ...state.entries.map((e) => e.id));
+    let added = 0;
+    for (const e of data.entries) {
+      const k = keyOf(e);
+      const n = (seen.get(k) || 0) + 1;
+      seen.set(k, n);
+      if (n <= (have.get(k) || 0)) continue;
+      nid += 1;
+      state.entries.push({ id: nid, ...e });
+      added++;
+    }
+    let bAdded = 0;
+    for (const [ym, amt] of Object.entries(data.budgets)) {
+      if (!state.budgets[ym]) { state.budgets[ym] = amt; bAdded++; }
+    }
+    return { added, bAdded };
+  }
+
+  if (!window.showSaveFilePicker) {
+    $("pickSave").disabled = true;
+    $("pickSave").title = "Chrome / Edge（PC）で使えます";
+  }
+
+  $("pickSave").addEventListener("click", async () => {
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: "お小遣い収支.xlsx",
+        types: [{ description: "Excelブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }],
+      });
+    } catch (e) {
+      if (e.name !== "AbortError") setStatus("保存先の指定に失敗しました: " + e.message);
+      return;
+    }
+    // 既存ファイルの中身を先に取り込んでから保存する（空の内容で上書きして消さないため）
+    let added = 0;
+    try {
+      const file = await handle.getFile();
+      if (file.size > 0) {
+        added = mergeData(await parseXlsxData(new Uint8Array(await file.arrayBuffer()))).added;
+      }
+    } catch (e) {
+      setStatus("この保存先は使えません: " + e.message);
+      return;
+    }
+    saveHandle = handle;
+    save();
+    render();
+    setStatus(added ? `保存先を設定しました（既存ファイルから ${added} 件を取り込みました）` : "保存先を設定しました。変更のたびに自動保存します");
+  });
+
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    try {
+      const r = mergeData(await parseXlsxData(new Uint8Array(await file.arrayBuffer())));
+      save();
+      render();
+      setStatus(`読み込みました：明細 ${r.added} 件、予算 ${r.bAdded} 件を追加しました`);
+    } catch (e) {
+      setStatus("読み込みに失敗しました: " + e.message);
+    }
   });
 
   // 初期化
