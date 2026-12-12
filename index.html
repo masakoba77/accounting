@@ -77,8 +77,13 @@
   .bar { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px; }
   .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
   .bar > div.over { background: var(--expense); }
-  .budget-setting { margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
-  .budget-setting input { width: 110px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; }
+  .budget-setting { margin-top: 12px; font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .budget-setting input { width: 120px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+  .budget-setting button {
+    padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: #fff; cursor: pointer; font: inherit; color: var(--text);
+  }
+  .budget-setting button:hover { background: var(--bg); }
   form { display: grid; gap: 10px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   label { font-size: 0.8rem; color: var(--muted); display: grid; gap: 4px; }
@@ -168,8 +173,9 @@
       </div>
       <div class="bar"><div id="budgetBar"></div></div>
       <div class="budget-setting">
-        今月の予算：<input type="number" id="budgetInput" min="0" step="100" placeholder="例 5000"> 円
-        <button class="tools" id="saveBudget" style="margin-left:6px;padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:pointer;">保存</button>
+        <label style="display:flex;align-items:center;gap:6px;">今月の予算
+          <input type="number" id="budgetInput" min="0" step="100" placeholder="例 5000"> 円</label>
+        <button type="button" id="saveBudget">保存</button>
       </div>
     </div>
   </section>
@@ -229,7 +235,10 @@
   current.setDate(1);
 
   const $ = (id) => document.getElementById(id);
-  const yen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
+  const yen = (n) => {
+    const v = Math.round(n);
+    return (v < 0 ? "−" : "") + "¥" + Math.abs(v).toLocaleString("ja-JP");
+  };
   const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
   function load() {
