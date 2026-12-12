@@ -158,10 +158,8 @@
 <header>
   <h1>お小遣い収支</h1>
   <div class="month-nav">
-    <button id="prevMonth" aria-label="前の月">‹</button>
     <select id="yearSel" aria-label="年"></select>
     <select id="monthSel" aria-label="月"></select>
-    <button id="nextMonth" aria-label="次の月">›</button>
   </div>
 </header>
 
@@ -387,8 +385,6 @@
     render();
   });
 
-  $("prevMonth").addEventListener("click", () => { current.setMonth(current.getMonth() - 1); render(); });
-  $("nextMonth").addEventListener("click", () => { current.setMonth(current.getMonth() + 1); render(); });
 
   $("exportCsv").addEventListener("click", () => {
     const rows = [["日付", "種別", "カテゴリ", "金額", "メモ"]];
