@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>お小遣い収支</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1f2933;
+    --muted: #7b8794;
+    --income: #2f9e44;
+    --expense: #e03131;
+    --accent: #1c7ed6;
+    --border: #e4e7eb;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--accent);
+    color: #fff;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  header h1 { font-size: 1.2rem; margin: 0; }
+  .month-nav { display: flex; align-items: center; gap: 8px; }
+  .month-nav button {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .month-nav button:hover { background: rgba(255,255,255,0.35); }
+  .month-nav select {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 26px 6px 10px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .month-nav select#yearSel { min-width: 7.2em; }
+  .month-nav select option { color: #1f2933; background: #fff; }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    gap: 16px;
+  }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    text-align: center;
+  }
+  .summary .label { font-size: 0.8rem; color: var(--muted); }
+  .summary .value { font-size: 1.25rem; font-weight: 700; }
+  .summary .income .value { color: var(--income); }
+  .summary .expense .value { color: var(--expense); }
+  .summary .balance .value { color: var(--text); }
+  .budget-wrap { margin-top: 14px; }
+  .budget-info { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+  .bar { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .bar > div.over { background: var(--expense); }
+  .budget-setting { margin-top: 12px; font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .budget-setting input { width: 120px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+  .budget-setting button {
+    padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: #fff; cursor: pointer; font: inherit; color: var(--text);
+  }
+  .budget-setting button:hover { background: var(--bg); }
+  form { display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { font-size: 0.8rem; color: var(--muted); display: grid; gap: 4px; }
+  input, select {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    width: 100%;
+    background: #fff;
+  }
+  .type-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .type-toggle label {
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid var(--border); border-radius: 8px; padding: 8px;
+    cursor: pointer; color: var(--text); font-weight: 600; font-size: 0.95rem;
+  }
+  .type-toggle input { display: none; }
+  .type-toggle input:checked + span { color: #fff; }
+  .type-toggle label:has(input[value="income"]:checked) { background: var(--income); border-color: var(--income); color: #fff; }
+  .type-toggle label:has(input[value="expense"]:checked) { background: var(--expense); border-color: var(--expense); color: #fff; }
+  button.primary {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 10px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  .list { list-style: none; padding: 0; margin: 0; }
+  .list li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .list li:last-child { border-bottom: none; }
+  .date { font-size: 0.8rem; color: var(--muted); min-width: 3.2em; }
+  .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat { font-size: 0.75rem; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+  .amount { font-weight: 700; white-space: nowrap; }
+  .amount.income { color: var(--income); }
+  .amount.expense { color: var(--expense); }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; font-size: 0.9rem; }
+  .cat-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .cat-table td { padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .cat-table td.r { text-align: right; font-weight: 600; }
+  .tools { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .tools button {
+    background: #fff; border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--text);
+  }
+  .tools button:hover { background: var(--bg); }
+  .private-banner {
+    background: #c62828;
+    border-radius: var(--radius);
+    padding: 12px;
+    color: #fff;
+  }
+  .private-banner p { margin: 10px 4px 2px; font-size: 0.9rem; }
+  .status { font-size: 0.85rem; color: var(--muted); margin: 10px 0 0; min-height: 1.2em; }
+  @media (max-width: 480px) {
+    .row { grid-template-columns: 1fr; }
+    .summary .value { font-size: 1.05rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>お小遣い収支</h1>
+  <div class="month-nav">
+    <select id="yearSel" aria-label="年"></select>
+    <select id="monthSel" aria-label="月"></select>
+  </div>
+</header>
+
+<main>
+  <div class="private-banner" id="privateBanner" hidden>
+    <p>シークレットモードで開いています。ウィンドウを閉じると記録は消えます。残すには自動保存か書き出しを使ってください。</p>
+  </div>
+  <section class="card">
+    <div class="summary">
+      <div class="income"><div class="label">収入</div><div class="value" id="sumIncome">0</div></div>
+      <div class="expense"><div class="label">支出</div><div class="value" id="sumExpense">0</div></div>
+      <div class="balance"><div class="label">残高</div><div class="value" id="sumBalance">0</div></div>
+    </div>
+
+    <div class="budget-wrap">
+      <div class="budget-info">
+        <span>今月の使える額（予算）に対する支出</span>
+        <span id="budgetText"></span>
+      </div>
+      <div class="bar"><div id="budgetBar"></div></div>
+      <div class="budget-setting">
+        <label style="display:flex;align-items:center;gap:6px;">今月の予算
+          <input type="number" id="budgetInput" min="0" step="100" placeholder="例 5000"> 円</label>
+        <button type="button" id="saveBudget">保存</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>記録を追加</h2>
+    <form id="entryForm">
+      <div class="type-toggle">
+        <label><input type="radio" name="type" value="income"><span>＋ 収入</span></label>
+        <label><input type="radio" name="type" value="expense" checked><span>－ 支出</span></label>
+      </div>
+      <div class="row">
+        <label>日付
+          <input type="date" id="date" required>
+        </label>
+        <label>金額（円）
+          <input type="number" id="amount" min="1" step="1" required placeholder="例 300">
+        </label>
+      </div>
+      <div class="row">
+        <label>カテゴリ
+          <select id="category"></select>
+        </label>
+        <label>メモ
+          <input type="text" id="memo" maxlength="60" placeholder="例 おやつ">
+        </label>
+      </div>
+      <button type="submit" class="primary">追加する</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>今月の内訳（支出カテゴリ別）</h2>
+    <table class="cat-table" id="catTable"></table>
+  </section>
+
+  <section class="card">
+    <h2>明細</h2>
+    <ul class="list" id="entryList"></ul>
+    <div class="tools" style="margin-top:12px;">
+      <button id="exportCsv">CSVで書き出し（今月）</button>
+      <button id="exportXlsx">Excelで全データ書き出し</button>
+    </div>
+    <div class="tools" style="margin-top:8px;">
+      <button id="pickSave">自動保存先のExcelを選ぶ</button>
+      <button id="importBtn">Excelから読み込む</button>
+      <input type="file" id="importFile" accept=".xlsx" hidden>
+    </div>
+    <p class="status" id="saveStatus"></p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STORAGE_KEY = "allowance-app-v1";
+  const CATEGORIES = {
+    income: ["お小遣い", "お年玉", "手伝い", "その他"],
+    expense: ["お菓子", "ゲーム", "漫画・本", "文房具", "食事", "交通費", "プレゼント", "その他"],
+  };
+
+  /** データ構造: { entries: [{id,type,date,amount,category,memo}], budgets: {"2026-12": 5000} } */
+  let state = load();
+  let saveHandle = null;                 // 自動保存先（Chrome / Edge のみ）
+  let saveChain = Promise.resolve();     // 書き込みを順番に行うための鎖
+  let current = new Date();
+  current.setDate(1);
+
+  const $ = (id) => document.getElementById(id);
+  const yen = (n) => {
+    const v = Math.round(n);
+    return (v < 0 ? "−" : "") + "¥" + Math.abs(v).toLocaleString("ja-JP");
+  };
+  const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { entries: parsed.entries || [], budgets: parsed.budgets || {} };
+      }
+    } catch (e) { /* 壊れたデータは無視 */ }
+    return { entries: [], budgets: {} };
+  }
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    queueAutoSave();
+  }
+
+  function fillCategories() {
+    const type = document.querySelector('input[name="type"]:checked').value;
+    const sel = $("category");
+    sel.innerHTML = CATEGORIES[type].map((c) => `<option>${c}</option>`).join("");
+  }
+
+  function monthEntries() {
+    const ym = ymOf(current);
+    return state.entries
+      .filter((e) => e.date.startsWith(ym))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  }
+
+  function render() {
+    const ym = ymOf(current);
+    renderPicker();
+
+    const list = monthEntries();
+    const income = list.filter((e) => e.type === "income").reduce((s, e) => s + e.amount, 0);
+    const expense = list.filter((e) => e.type === "expense").reduce((s, e) => s + e.amount, 0);
+    $("sumIncome").textContent = yen(income);
+    $("sumExpense").textContent = yen(expense);
+    $("sumBalance").textContent = yen(income - expense);
+
+    // 予算
+    const budget = state.budgets[ym] || 0;
+    $("budgetInput").value = budget || "";
+    const bar = $("budgetBar");
+    if (budget > 0) {
+      const pct = (expense / budget) * 100;
+      bar.style.width = Math.min(pct, 100) + "%";
+      bar.classList.toggle("over", pct > 100);
+      $("budgetText").textContent = `${yen(expense)} / ${yen(budget)}（${Math.round(pct)}%）`;
+    } else {
+      bar.style.width = "0";
+      bar.classList.remove("over");
+      $("budgetText").textContent = "予算未設定";
+    }
+
+    // カテゴリ別支出
+    const byCat = {};
+    list.filter((e) => e.type === "expense").forEach((e) => {
+      byCat[e.category] = (byCat[e.category] || 0) + e.amount;
+    });
+    const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    $("catTable").innerHTML = rows.length
+      ? rows.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${yen(v)}</td></tr>`).join("")
+      : `<tr><td class="empty">支出はまだありません</td></tr>`;
+
+    // 明細
+    $("entryList").innerHTML = list.length
+      ? list.map((e) => `
+          <li>
+            <span class="date">${e.date.slice(5).replace("-", "/")}</span>
+            <span class="desc">${esc(e.memo || e.category)}<span class="cat">${esc(e.category)}</span></span>
+            <span class="amount ${e.type}">${e.type === "income" ? "+" : "−"}${yen(e.amount)}</span>
+          </li>`).join("")
+      : `<li class="empty" style="display:block">この月の記録はありません</li>`;
+  }
+
+  /** 年・月のセレクトを作り直す（2020年から、データの最後の年の2年後まで選べる） */
+  function renderPicker() {
+    const years = [current.getFullYear(), new Date().getFullYear()];
+    state.entries.forEach((e) => years.push(Number(e.date.slice(0, 4))));
+    Object.keys(state.budgets).forEach((ym) => years.push(Number(ym.slice(0, 4))));
+    const minY = Math.min(2020, ...years);
+    const maxY = Math.max(...years) + 2;
+    let yHtml = "";
+    for (let y = minY; y <= maxY; y++) yHtml += `<option value="${y}">${y}年</option>`;
+    $("yearSel").innerHTML = yHtml;
+    $("yearSel").value = current.getFullYear();
+    $("monthSel").innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}月</option>`).join("");
+    $("monthSel").value = current.getMonth() + 1;
+  }
+
+  $("yearSel").addEventListener("change", () => {
+    current = new Date(Number($("yearSel").value), current.getMonth(), 1);
+    render();
+  });
+  $("monthSel").addEventListener("change", () => {
+    current = new Date(current.getFullYear(), Number($("monthSel").value) - 1, 1);
+    render();
+  });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // イベント
+  document.querySelectorAll('input[name="type"]').forEach((r) =>
+    r.addEventListener("change", fillCategories));
+
+  $("entryForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const amount = Math.round(Number($("amount").value));
+    if (!(amount > 0)) return;
+    const entry = {
+      id: Date.now(),
+      type: document.querySelector('input[name="type"]:checked').value,
+      date: $("date").value,
+      amount,
+      category: $("category").value,
+      memo: $("memo").value.trim(),
+    };
+    state.entries.push(entry);
+    save();
+    // 入力後も続けて入力しやすいように金額・メモだけ空にする
+    $("amount").value = "";
+    $("memo").value = "";
+    // 追加した日の月を表示
+    current = new Date(entry.date + "T00:00:00");
+    current.setDate(1);
+    render();
+  });
+
+  $("saveBudget").addEventListener("click", () => {
+    const v = Math.round(Number($("budgetInput").value));
+    const ym = ymOf(current);
+    if (v > 0) state.budgets[ym] = v;
+    else delete state.budgets[ym];
+    save();
+    render();
+  });
+
+
+  $("exportCsv").addEventListener("click", () => {
+    const rows = [["日付", "種別", "カテゴリ", "金額", "メモ"]];
+    monthEntries().slice().reverse().forEach((e) =>
+      rows.push([e.date, e.type === "income" ? "収入" : "支出", e.category, e.amount, e.memo]));
+    const csv = "﻿" + rows.map((r) =>
+      r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `お小遣い_${ymOf(current)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ===== Excel(.xlsx) 書き出し（外部ライブラリなし） =====
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  /** ZIP（無圧縮 STORE）を作る。xlsx はこの中に XML を入れたもの */
+  function makeZip(files) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
+    const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameB = enc.encode(f.name);
+      const size = f.data.length;
+      const crc = crc32(f.data);
+      const lh = new Uint8Array(30 + nameB.length);
+      const dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true);
+      dv.setUint16(6, 0x0800, true);       // UTF-8 のファイル名
+      dv.setUint16(10, dosTime, true);
+      dv.setUint16(12, dosDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, size, true);
+      dv.setUint32(22, size, true);
+      dv.setUint16(26, nameB.length, true);
+      lh.set(nameB, 30);
+      parts.push(lh, f.data);
+      central.push({ nameB, crc, size, offset });
+      offset += lh.length + size;
+    }
+    const cdStart = offset;
+    let cdSize = 0;
+    for (const c of central) {
+      const ch = new Uint8Array(46 + c.nameB.length);
+      const dv = new DataView(ch.buffer);
+      dv.setUint32(0, 0x02014b50, true);
+      dv.setUint16(4, 20, true);
+      dv.setUint16(6, 20, true);
+      dv.setUint16(8, 0x0800, true);
+      dv.setUint16(12, dosTime, true);
+      dv.setUint16(14, dosDate, true);
+      dv.setUint32(16, c.crc, true);
+      dv.setUint32(20, c.size, true);
+      dv.setUint32(24, c.size, true);
+      dv.setUint16(28, c.nameB.length, true);
+      dv.setUint32(42, c.offset, true);
+      ch.set(c.nameB, 46);
+      parts.push(ch);
+      cdSize += ch.length;
+    }
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, cdStart, true);
+    parts.push(end);
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const p of parts) { out.set(p, pos); pos += p.length; }
+    return out;
+  }
+
+  const colL = (i) => String.fromCharCode(65 + i);
+  const xesc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // スタイル番号: 0 通常, 1 太字(見出し), 2 日付, 3 金額(#,##0), 4 パーセント
+  const cStr = (ref, text, s = 0) => `<c r="${ref}" t="inlineStr"${s ? ` s="${s}"` : ""}><is><t>${xesc(text)}</t></is></c>`;
+  const cNum = (ref, n, s = 0) => `<c r="${ref}"${s ? ` s="${s}"` : ""}><v>${n}</v></c>`;
+  const cFml = (ref, f, s = 0) => `<c r="${ref}"${s ? ` s="${s}"` : ""}><f>${xesc(f)}</f></c>`;
+
+  function sheetXml(rows, widths) {
+    const sd = rows.map((cells, i) => `<row r="${i + 1}">${cells.join("")}</row>`).join("");
+    const cols = `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${sd}</sheetData></worksheet>`;
+  }
+
+  function buildXlsxFiles() {
+    // シート1: 収支（全期間・日付順）
+    const sorted = state.entries.slice().sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+    const rows1 = [["日付", "年月", "種別", "カテゴリ", "メモ", "収入（円）", "支出（円）"]
+      .map((h, i) => cStr(`${colL(i)}1`, h, 1))];
+    sorted.forEach((e, i) => {
+      const r = i + 2;
+      const [y, m, d] = e.date.split("-").map(Number);
+      const serial = (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000;
+      rows1.push([
+        cNum(`A${r}`, serial, 2),
+        cStr(`B${r}`, e.date.slice(0, 7)),
+        cStr(`C${r}`, e.type === "income" ? "収入" : "支出"),
+        cStr(`D${r}`, e.category),
+        cStr(`E${r}`, e.memo || ""),
+        e.type === "income" ? cNum(`F${r}`, e.amount, 3) : "",
+        e.type === "expense" ? cNum(`G${r}`, e.amount, 3) : "",
+      ].filter(Boolean));
+    });
+    if (sorted.length) {
+      const last = sorted.length + 1;
+      const tr = last + 1;
+      rows1.push([
+        cStr(`A${tr}`, "合計", 1),
+        cFml(`F${tr}`, `SUM(F2:F${last})`, 3),
+        cFml(`G${tr}`, `SUM(G2:G${last})`, 3),
+      ]);
+    }
+
+    // シート2: 月別集計（残高・予算使用率は数式）
+    const months = [...new Set([
+      ...state.entries.map((e) => e.date.slice(0, 7)),
+      ...Object.keys(state.budgets),
+    ])].sort();
+    const rows2 = [["年月", "収入（円）", "支出（円）", "残高（円）", "予算（円）", "予算使用率"]
+      .map((h, i) => cStr(`${colL(i)}1`, h, 1))];
+    months.forEach((ym, i) => {
+      const r = i + 2;
+      const inc = state.entries.filter((e) => e.date.startsWith(ym) && e.type === "income").reduce((s, e) => s + e.amount, 0);
+      const exp = state.entries.filter((e) => e.date.startsWith(ym) && e.type === "expense").reduce((s, e) => s + e.amount, 0);
+      const bud = state.budgets[ym];
+      rows2.push([
+        cStr(`A${r}`, ym),
+        cNum(`B${r}`, inc, 3),
+        cNum(`C${r}`, exp, 3),
+        cFml(`D${r}`, `B${r}-C${r}`, 3),
+        bud ? cNum(`E${r}`, bud, 3) : "",
+        bud ? cFml(`F${r}`, `IF(E${r}>0,C${r}/E${r},"")`, 4) : "",
+      ].filter(Boolean));
+    });
+    if (months.length) {
+      const lr = months.length + 1;
+      const tr = lr + 1;
+      rows2.push([
+        cStr(`A${tr}`, "合計", 1),
+        cFml(`B${tr}`, `SUM(B2:B${lr})`, 3),
+        cFml(`C${tr}`, `SUM(C2:C${lr})`, 3),
+        cFml(`D${tr}`, `B${tr}-C${tr}`, 3),
+      ]);
+    }
+
+    const enc = new TextEncoder();
+    const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const CT = XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '</Types>';
+    const RELS = XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>';
+    const WB = XML_HEAD + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="収支" sheetId="1" r:id="rId1"/><sheet name="月別集計" sheetId="2" r:id="rId2"/></sheets>' +
+      '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+    const WB_RELS = XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>';
+    const STYLES = XML_HEAD + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/><numFmt numFmtId="165" formatCode="#,##0"/></numFmts>' +
+      '<fonts count="2"><font><sz val="11"/><name val="Yu Gothic"/></font><font><b/><sz val="11"/><name val="Yu Gothic"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="5">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '</cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+    return makeZip([
+      { name: "[Content_Types].xml", data: enc.encode(CT) },
+      { name: "_rels/.rels", data: enc.encode(RELS) },
+      { name: "xl/workbook.xml", data: enc.encode(WB) },
+      { name: "xl/_rels/workbook.xml.rels", data: enc.encode(WB_RELS) },
+      { name: "xl/styles.xml", data: enc.encode(STYLES) },
+      { name: "xl/worksheets/sheet1.xml", data: enc.encode(sheetXml(rows1, [12, 10, 8, 14, 24, 14, 14])) },
+      { name: "xl/worksheets/sheet2.xml", data: enc.encode(sheetXml(rows2, [12, 14, 14, 14, 14, 12])) },
+    ]);
+  }
+
+  $("exportXlsx").addEventListener("click", () => {
+    const bytes = buildXlsxFiles();
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `お小遣い_全データ_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ===== 自動保存（Chrome / Edge）と Excel からの読み込み =====
+  function setStatus(msg) {
+    $("saveStatus").textContent = msg;
+  }
+
+  /** 変更のたびに、選んだExcelへ上書き保存する（書き込みは1つずつ順番に行う） */
+  function queueAutoSave() {
+    if (!saveHandle) return;
+    saveChain = saveChain.then(writeToSaveFile).catch(() => {});
+  }
+  async function writeToSaveFile() {
+    try {
+      const w = await saveHandle.createWritable();
+      await w.write(buildXlsxFiles());
+      await w.close();
+      setStatus(`自動保存しました（${new Date().toLocaleTimeString("ja-JP")}）`);
+    } catch (e) {
+      setStatus("自動保存に失敗しました: " + e.message);
+    }
+  }
+
+  // --- xlsx（ZIP）を読む ---
+  async function inflateRaw(u8) {
+    const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function unzip(bytes) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("Excel（xlsx）ファイルではありません");
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder();
+    const files = {};
+    for (let n = 0; n < count; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("ZIPの中身を読めません");
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true);
+      const xlen = dv.getUint16(p + 30, true);
+      const clen = dv.getUint16(p + 32, true);
+      const lho = dv.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nlen));
+      const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+      const raw = bytes.subarray(start, start + csize);
+      files[name] = method === 0 ? raw : await inflateRaw(raw);
+      p += 46 + nlen + xlen + clen;
+    }
+    return files;
+  }
+  const xmlDoc = (files, name) =>
+    files[name] ? new DOMParser().parseFromString(new TextDecoder().decode(files[name]), "application/xml") : null;
+  const childText = (el, tag) => {
+    const n = el.getElementsByTagName(tag)[0];
+    return n ? n.textContent : null;
+  };
+  /** シート名から、ZIP内のシートファイルの場所を調べる */
+  function sheetPath(files, sheetName) {
+    const wb = xmlDoc(files, "xl/workbook.xml");
+    const rels = xmlDoc(files, "xl/_rels/workbook.xml.rels");
+    if (!wb || !rels) return null;
+    const sheet = [...wb.getElementsByTagName("sheet")].find((s) => s.getAttribute("name") === sheetName);
+    if (!sheet) return null;
+    const rid = sheet.getAttribute("r:id");
+    const rel = [...rels.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === rid);
+    if (!rel) return null;
+    let t = rel.getAttribute("Target").replace(/^\//, "");
+    if (!t.startsWith("xl/")) t = "xl/" + t;
+    return t;
+  }
+  /** シートを「行番号 → {列: 値}」で読む */
+  function readSheet(files, path) {
+    const doc = xmlDoc(files, path);
+    const ss = xmlDoc(files, "xl/sharedStrings.xml");
+    const shared = ss ? [...ss.getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent).join("")) : [];
+    const out = [];
+    for (const row of doc.getElementsByTagName("row")) {
+      const rn = Number(row.getAttribute("r"));
+      const obj = {};
+      for (const c of row.getElementsByTagName("c")) {
+        const col = (c.getAttribute("r") || "").replace(/\d+/g, "");
+        const t = c.getAttribute("t");
+        const raw = childText(c, "v");
+        let v;
+        if (t === "s") v = shared[Number(raw)];
+        else if (t === "inlineStr") v = [...c.getElementsByTagName("t")].map((x) => x.textContent).join("");
+        else if (t === "str" || t === "e") v = raw;
+        else if (t === "b") v = raw === "1";
+        else if (raw !== null && raw !== "") v = Number(raw);
+        if (v !== undefined) obj[col] = v;
+      }
+      out[rn] = obj;
+    }
+    return out;
+  }
+  /** Excelの日付（シリアル値）またはyyyy-mm-ddを、yyyy-mm-ddにする */
+  function toIsoDate(v) {
+    if (typeof v === "number") {
+      return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+    }
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return v.trim();
+    return null;
+  }
+  /** このアプリで作ったExcelから、明細と予算を取り出す */
+  async function parseXlsxData(bytes) {
+    const files = await unzip(bytes);
+    const p1 = sheetPath(files, "収支");
+    if (!p1) throw new Error("「収支」シートがありません。このアプリで作ったExcelを選んでください");
+    const rows1 = readSheet(files, p1);
+    const col1 = {};
+    if (rows1[1]) Object.entries(rows1[1]).forEach(([c, name]) => { col1[name] = c; });
+    const need = ["日付", "種別", "カテゴリ", "メモ", "収入（円）", "支出（円）"];
+    if (need.some((n) => !col1[n])) throw new Error("「収支」シートの列名が一致しません");
+
+    const entries = [];
+    rows1.forEach((r, rn) => {
+      if (rn < 2) return;
+      const date = toIsoDate(r[col1["日付"]]);
+      const t = r[col1["種別"]];
+      const type = t === "収入" ? "income" : t === "支出" ? "expense" : null;
+      if (!date || !type) return;   // 合計行などはスキップ
+      const amount = Math.round(Number(r[col1[type === "income" ? "収入（円）" : "支出（円）"]]) || 0);
+      if (amount <= 0) return;
+      entries.push({
+        type,
+        date,
+        amount,
+        category: String(r[col1["カテゴリ"]] || "その他"),
+        memo: String(r[col1["メモ"]] || ""),
+      });
+    });
+
+    const budgets = {};
+    const p2 = sheetPath(files, "月別集計");
+    if (p2) {
+      const rows2 = readSheet(files, p2);
+      const col2 = {};
+      if (rows2[1]) Object.entries(rows2[1]).forEach(([c, name]) => { col2[name] = c; });
+      if (col2["年月"] && col2["予算（円）"]) {
+        rows2.forEach((r, rn) => {
+          if (rn < 2) return;
+          const ym = r[col2["年月"]];
+          const bud = Math.round(Number(r[col2["予算（円）"]]) || 0);
+          if (typeof ym === "string" && /^\d{4}-\d{2}$/.test(ym) && bud > 0) budgets[ym] = bud;
+        });
+      }
+    }
+    return { entries, budgets };
+  }
+
+  /**
+   * 取り込んだデータを足す（消さない）。同じ内容の記録が既にあれば二重に入れない。
+   * 予算は、その月にまだ予算がない場合だけ入れる。
+   */
+  function mergeData(data) {
+    const keyOf = (e) => [e.date, e.type, e.category, e.amount, e.memo].join("|");
+    const have = new Map();
+    state.entries.forEach((e) => have.set(keyOf(e), (have.get(keyOf(e)) || 0) + 1));
+    const seen = new Map();
+    let nid = Math.max(Date.now(), ...state.entries.map((e) => e.id));
+    let added = 0;
+    for (const e of data.entries) {
+      const k = keyOf(e);
+      const n = (seen.get(k) || 0) + 1;
+      seen.set(k, n);
+      if (n <= (have.get(k) || 0)) continue;
+      nid += 1;
+      state.entries.push({ id: nid, ...e });
+      added++;
+    }
+    let bAdded = 0;
+    for (const [ym, amt] of Object.entries(data.budgets)) {
+      if (!state.budgets[ym]) { state.budgets[ym] = amt; bAdded++; }
+    }
+    return { added, bAdded };
+  }
+
+  if (!window.showSaveFilePicker) {
+    $("pickSave").disabled = true;
+    $("pickSave").title = "Chrome / Edge（PC）で使えます";
+  }
+
+  $("pickSave").addEventListener("click", async () => {
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: "お小遣い収支.xlsx",
+        types: [{ description: "Excelブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }],
+      });
+    } catch (e) {
+      if (e.name !== "AbortError") setStatus("保存先の指定に失敗しました: " + e.message);
+      return;
+    }
+    // 既存ファイルの中身を先に取り込んでから保存する（空の内容で上書きして消さないため）
+    let added = 0;
+    try {
+      const file = await handle.getFile();
+      if (file.size > 0) {
+        added = mergeData(await parseXlsxData(new Uint8Array(await file.arrayBuffer()))).added;
+      }
+    } catch (e) {
+      setStatus("この保存先は使えません: " + e.message);
+      return;
+    }
+    saveHandle = handle;
+    save();
+    render();
+    setStatus(added ? `保存先を設定しました（既存ファイルから ${added} 件を取り込みました）` : "保存先を設定しました。変更のたびに自動保存します");
+  });
+
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    try {
+      const r = mergeData(await parseXlsxData(new Uint8Array(await file.arrayBuffer())));
+      save();
+      render();
+      setStatus(`読み込みました：明細 ${r.added} 件、予算 ${r.bAdded} 件を追加しました`);
+    } catch (e) {
+      setStatus("読み込みに失敗しました: " + e.message);
+    }
+  });
+
+  // シークレットモードの判定（Chrome / Edge：シークレットでは保存容量の上限が小さくなる）
+  (async () => {
+    try {
+      const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+      if (est && est.quota && est.quota < 120 * 1024 * 1024) {
+        $("privateBanner").hidden = false;
+      }
+    } catch (e) { /* 判定できない場合は表示しない */ }
+  })();
+
+  // 初期化
+  $("date").value = new Date().toISOString().slice(0, 10);
+  fillCategories();
+  render();
+})();
+</script>
+</body>
+</html>
