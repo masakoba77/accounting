@@ -165,6 +165,21 @@
 </header>
 
 <main>
+  <div class="private-banner" id="privateBanner" hidden>
+    <svg viewBox="0 0 500 110" role="img" aria-label="シークレットモードで開いています。ウィンドウを閉じると記録は消えます">
+      <rect width="500" height="110" rx="12" fill="#343a40"/>
+      <g fill="#fff">
+        <path d="M40 30 h48 l-6 -16 h-36 z"/>
+        <rect x="28" y="30" width="72" height="6" rx="3"/>
+        <circle cx="54" cy="58" r="11" fill="none" stroke="#fff" stroke-width="4"/>
+        <circle cx="86" cy="58" r="11" fill="none" stroke="#fff" stroke-width="4"/>
+        <line x1="65" y1="58" x2="75" y2="58" stroke="#fff" stroke-width="4"/>
+      </g>
+      <text x="124" y="40" fill="#fff" font-size="18" font-weight="700">シークレットモードで開いています</text>
+      <text x="124" y="64" fill="#ced4da" font-size="13">ウィンドウを閉じると記録は消えます。</text>
+      <text x="124" y="84" fill="#ced4da" font-size="13">残すには自動保存か書き出しを使ってください。</text>
+    </svg>
+  </div>
   <section class="card">
     <div class="summary">
       <div class="income"><div class="label">収入</div><div class="value" id="sumIncome">0</div></div>
@@ -849,6 +864,14 @@
       setStatus("読み込みに失敗しました: " + e.message);
     }
   });
+
+  // シークレットモードの判定（Chrome / Edge：シークレットでは保存容量の上限が小さくなる）
+  (async () => {
+    try {
+      const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+      if (est && est.quota && est.quota < 120 * 1024 * 1024) $("privateBanner").hidden = false;
+    } catch (e) { /* 判定できない場合は表示しない */ }
+  })();
 
   // 初期化
   $("date").value = new Date().toISOString().slice(0, 10);
