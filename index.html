@@ -213,7 +213,6 @@
     <div class="tools" style="margin-top:12px;">
       <button id="exportCsv">CSVで書き出し（今月）</button>
       <button id="exportXlsx">Excelで全データ書き出し</button>
-      <button id="exportAll">Excel連携用に全データ書き出し</button>
     </div>
   </section>
 </main>
@@ -579,27 +578,6 @@
     a.download = `お小遣い_全データ_${new Date().toISOString().slice(0, 10)}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
-  });
-
-  // Excel連携用: 全期間の明細と予算を2つのCSVに書き出す（sync_to_excel.py が読み込む）
-  const downloadCsv = (name, rows) => {
-    const csv = "﻿" + rows.map((r) =>
-      r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-  $("exportAll").addEventListener("click", () => {
-    const entries = state.entries.slice().sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-    const rows = [["ID", "日付", "種別", "カテゴリ", "金額", "メモ"]];
-    entries.forEach((e) => rows.push([e.id, e.date, e.type === "income" ? "収入" : "支出", e.category, e.amount, e.memo || ""]));
-    downloadCsv("お小遣い_明細.csv", rows);
-    const brows = [["年月", "予算"]];
-    Object.keys(state.budgets).sort().forEach((ym) => brows.push([ym, state.budgets[ym]]));
-    downloadCsv("お小遣い_予算.csv", brows);
   });
 
   // 初期化
