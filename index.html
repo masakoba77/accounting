@@ -147,6 +147,8 @@
     padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--text);
   }
   .tools button:hover { background: var(--bg); }
+  .private-banner img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+  .private-banner p { font-size: 0.85rem; color: var(--muted); margin: 8px 0 0; }
   .status { font-size: 0.85rem; color: var(--muted); margin: 10px 0 0; min-height: 1.2em; }
   @media (max-width: 480px) {
     .row { grid-template-columns: 1fr; }
@@ -166,19 +168,8 @@
 
 <main>
   <div class="private-banner" id="privateBanner" hidden>
-    <svg viewBox="0 0 500 110" role="img" aria-label="シークレットモードで開いています。ウィンドウを閉じると記録は消えます">
-      <rect width="500" height="110" rx="12" fill="#343a40"/>
-      <g fill="#fff">
-        <path d="M40 30 h48 l-6 -16 h-36 z"/>
-        <rect x="28" y="30" width="72" height="6" rx="3"/>
-        <circle cx="54" cy="58" r="11" fill="none" stroke="#fff" stroke-width="4"/>
-        <circle cx="86" cy="58" r="11" fill="none" stroke="#fff" stroke-width="4"/>
-        <line x1="65" y1="58" x2="75" y2="58" stroke="#fff" stroke-width="4"/>
-      </g>
-      <text x="124" y="40" fill="#fff" font-size="18" font-weight="700">シークレットモードで開いています</text>
-      <text x="124" y="64" fill="#ced4da" font-size="13">ウィンドウを閉じると記録は消えます。</text>
-      <text x="124" y="84" fill="#ced4da" font-size="13">残すには自動保存か書き出しを使ってください。</text>
-    </svg>
+    <img src="secret-mode.jpg" alt="シークレットモードで開いています" width="588" height="414">
+    <p>シークレットモードで開いています。ウィンドウを閉じると記録は消えます。残すには自動保存か書き出しを使ってください。</p>
   </div>
   <section class="card">
     <div class="summary">
